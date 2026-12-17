@@ -95,6 +95,33 @@ class ExplorationRulesTests(unittest.TestCase):
         with self.assertRaisesRegex(exploration.ExplorationError, "revisión"):
             exploration.run(Path("does-not-exist.json"), "detalle")
 
+    def test_product_keeps_measure_context_and_code_boundaries(self):
+        item = record(2, **{"CODIGO": "21", "CODIGO EXTERNO": "00021",
+                            "PRODUCTO": 'BUJE EMB.10 MM L80MM TURØ77MM NPT 1 3/4" Z33/36 MOD. NUEVO/N.H. 00021 21,50'})
+        fragments = exploration.product_fragments(item)
+        self.assertEqual([f["text"] for f in fragments["medida"]], ["10 MM", "L80MM", "Ø77MM", '1 3/4"'])
+        self.assertEqual([f["text"] for f in fragments["referencia_propia"]], ["00021"])
+        self.assertEqual(fragments["referencia_propia"][0]["fields"], ["CODIGO EXTERNO"])
+        self.assertEqual(fragments["dientes_estrias"][0]["text"], "Z33/36")
+        self.assertEqual(fragments["modelo"][0]["text"], "MOD. NUEVO")
+        for group in fragments.values():
+            for fragment in group:
+                self.assertEqual(item["values"]["PRODUCTO"][fragment["start"]:fragment["end"]], fragment["text"])
+        self.assertNotIn("medida", exploration.product_fragments(record(3, PRODUCTO="BUJE 16 X 2,50 X 40")))
+
+    def test_product_evaluation_excludes_development_names(self):
+        records = [record(i, PRODUCTO=f"BUJE {i} MM") for i in range(2, 27)]
+        records.append(record(27, PRODUCTO="  buje   2 mm "))
+        report, sample = exploration.build_product(records, {("F-001", "Hoja Principal", 2)})
+        _, repeat = exploration.build_product(records, {("F-001", "Hoja Principal", 2)})
+        self.assertEqual(sample, repeat)
+        self.assertEqual(report["records"], 26)
+        development = {exploration.comparison_key(r["values"]["PRODUCTO"]) for r in sample["development"]}
+        for example in sample["evaluation"]:
+            self.assertNotIn(exploration.comparison_key(example["values"]["PRODUCTO"]), development)
+        measure_hits = [e for e in sample["evaluation"] if e["rule"] == "medida" and e["detected"]]
+        self.assertEqual(len(measure_hits), 10)
+
     def test_detail_keeps_crosses_and_suffixes_as_evidence(self):
         records = [
             record(2, **{"CODIGO": "21", "CODIGO EXTERNO": "21", "PRODUCTO": "VARILLA"}),

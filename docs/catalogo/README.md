@@ -5,4 +5,4 @@ La primera fuente, **F-001**, corresponde a una exportación del sistema de stoc
 - [Avance y resultados agregados](avance.md)
 - [Reproducción y validación](reproducir.md)
 
-El inventario, el mapa general y la exploración de identidad de F-001 están completos. La consulta a Orlandini reúne las dudas que quedaron abiertas en la entrega 2B. El diseño de categorías, atributos y reglas de identidad corresponde al próximo piloto. La segunda entrega de datos tendrá su propia identificación.
+El inventario, el mapa general y la exploración de identidad y de `PRODUCTO` de F-001 están completos. El borrador para Orlandini reúne las dudas que quedaron abiertas. El diseño de categorías, atributos y reglas de identidad corresponde al próximo piloto. La segunda entrega de datos tendrá su propia identificación.

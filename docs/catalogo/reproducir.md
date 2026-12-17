@@ -20,3 +20,13 @@ python -X utf8 scripts/catalogo/explorar_fuente.py --manifest 'RUTA_AL_MANIFIEST
 ```
 
 El resultado de 2B contiene los recuentos por relación entre códigos, la distribución por proveedor, las referencias compartidas, los grupos de base y sufijo y las señales textuales. Las comparaciones exactas y auxiliares entre filas se registran por separado. Las coincidencias de nombre se usan como señal de revisión. `seleccion.json` conserva hasta cinco ejemplos por patrón, con sus localizadores. El informe, las decisiones de revisión por grupo y la consulta para Orlandini acompañan estos resultados en el material privado.
+
+## Exploración de `PRODUCTO`
+
+```powershell
+python -X utf8 scripts/catalogo/explorar_fuente.py --manifest 'RUTA_AL_MANIFIESTO' --bloque producto --seleccion-detalle 'RUTA_A_SELECCION_JSON_DE_2B'
+```
+
+El bloque verifica la selección y su resultado asociado contra F-001. Produce frecuencias por fila, fragmentos con posiciones en el texto original, descripciones diferentes y dos muestras separadas por nombre normalizado. Añade hasta tres nombres por cada uno de los diez primeros términos a los ejemplos de desarrollo. Reserva hasta diez detecciones y cinco casos de contraste por señal para evaluación.
+
+La revisión humana de la ejecución incluye la clasificación de los 120 casos de evaluación y las 139 descripciones diferentes. Sus juicios y ejemplos se guardan junto con el informe y el borrador de consulta en el área privada. Los recuentos completos de los detectores se reproducen con el comando. La muestra revisada permite examinar errores y ambigüedades y tiene un alcance diagnóstico.

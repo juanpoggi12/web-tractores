@@ -55,3 +55,26 @@ La inspección de 50 ejemplos registró fragmentos de medidas, dientes, roscas, 
 - Precio, IVA y la selección de columnas se revisarán al preparar el modelo. Esta entrega se centra en la identidad de los artículos.
 - La consulta privada para Orlandini reúne cinco temas con ejemplos localizados: origen del código externo, ceros iniciales, sufijos, nombres genéricos y registros administrativos.
 - La próxima etapa será la propuesta y el piloto del modelo. Las respuestas se incorporarán a los casos que dependen de ellas.
+
+## Ampliación de 2B · `PRODUCTO`
+
+Se analizaron las 12.507 filas. Los primeros términos y frases frecuentes mezclan tipos de pieza, presentaciones y convenciones de escritura. Por ejemplo, una denominación de dirección aporta información sobre el tipo de repuesto, mientras que una indicación de juego informa cómo se presenta. Se ajustaron los detectores con 80 ejemplos de desarrollo y se revisaron 120 casos de evaluación repartidos en 91 filas distintas. Los nombres del conjunto de desarrollo quedaron fuera de la evaluación.
+
+| Señal en `PRODUCTO` | Filas donde aparece | Lectura de la revisión |
+| --- | ---: | --- |
+| Referencia presente en otra columna de la misma fila | 5.069 | Coincidencia literal con el código. |
+| Abreviaturas seleccionadas | 805 | La expansión depende del contexto. |
+| Medidas con unidad escrita | 747 | La función de la medida y las fracciones mixtas requieren revisión. |
+| Juego, kit o reparación | 556 | Candidata a indicar presentación. |
+| Dientes o estrías | 521 | La notación puede expresar varias cantidades o tipos de dentado. |
+| Orientación lateral | 223 | El tipo de orientación depende de la pieza o conexión. |
+| Rosca o tipo de conexión | 191 | Conviene conservar la relación entre cada extremo y su medida. |
+| Etiqueta explícita de modelo | 26 | Puede introducir un modelo, una versión o un intervalo. |
+
+Las señales se superponen y cuentan fragmentos como candidatos. La muestra registró dos capturas incorrectas, una fracción mixta cortada y una indicación de modelo que absorbió parte de otra expresión. La evaluación documenta esos límites con los textos y localizadores en el área privada.
+
+### Aporte de `DESCRIPCION`
+
+De las 139 descripciones distintas del nombre, 79 repiten el comienzo de `PRODUCTO` y omiten el fragmento final. En 38, una comparación de codificación reproduce el nombre. **Las otras 22 agregan dimensiones en milímetros ausentes de `PRODUCTO`.** Es evidencia para conservar `DESCRIPCION` como apoyo en el piloto, especialmente donde tenga información propia.
+
+El borrador de consulta para Orlandini ahora distingue las observaciones comprobadas de las preguntas pendientes sobre códigos, dimensiones, conexiones, conteos y modelos. La próxima revisión puede aprovechar esa distinción para decidir qué atributos probar y qué casos necesitan información adicional.

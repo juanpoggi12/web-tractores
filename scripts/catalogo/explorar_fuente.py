@@ -26,6 +26,7 @@ SEGMENTS = ("PROVEEDOR", "MARCA", "RUBRO")
 MISSING_FIELDS = ("MARCA", "RUBRO", "DESCRIPCION", "PROVEEDOR", "CODIGO EXTERNO")
 EXCERPT_FIELDS = ("CODIGO", "PRODUCTO", "MARCA", "RUBRO", "PROVEEDOR", "CODIGO EXTERNO", "DESCRIPCION")
 DETAIL_FIELDS = ("CODIGO", "CODIGO EXTERNO", "PRODUCTO", "DESCRIPCION", "MARCA")
+PRODUCT_FIELDS = DETAIL_FIELDS + ("RUBRO", "SUB RUBRO")
 CODE_FIELDS = ("CODIGO", "CODIGO EXTERNO")
 VARIANT_SUFFIX = re.compile(r"(?:\((?:P|B)\)|/[RE])$")
 CONFIG = {"schema_version": 1, "seed": "orlandini-etapa02-20261215", "examples_per_segment": 2,
@@ -432,6 +433,144 @@ def build_detail(records):
     return report, select_examples(records, patterns, segments=(), fields=DETAIL_FIELDS)
 
 
+PRODUCT_RULES = {
+    "medida": r'(?:(?<![\w,/])(?<!\d\.)L?|Ø)(?:\d+\s+)?\d+(?:[.,/]\d+)?\s*(?:(?:MM|CM|PULG(?:ADAS)?)\b|["″])',
+    "dientes_estrias": r"\b(?:Z\s*[=:\-]?\s*\d+(?:\s*/\s*\d+)?|\d+\s*(?:DIENTES?|ESTRIAS?))\b",
+    "rosca": r"\b(?:ROSCA|UNF|UNC|NPT|BSP|ORFS)\b",
+    "orientacion": r"\b(?:DER|IZQ|DERECH[AO]S?|IZQUIERD[AO]S?)\b\.?",
+    "modelo": r"\bMOD(?:ELO)?\.?\s+(?:NUEV[OA]\b|VIEJ[OA]\b|[A-Z0-9][A-Z0-9-]*)",
+    "juego_reparacion": r"\b(?:JGO|JUEGO|KIT|REPARACI[ÓO]N|REP(?=\.))\b\.?",
+    "abreviatura": r"\b(?:BBA|CALC|ENG|EMB|REF|ESTR|DIR|HID|REP)\.",
+}
+PRODUCT_NEGATIVE_CUES = {
+    "medida": r"\d", "dientes_estrias": r"\d", "rosca": r'\d\s*(?:/|["″]|[X×])',
+    "orientacion": r"\b(?:LADO|DELANTER\w*|TRASER\w*|DIR|ROSCA)\b",
+    "modelo": r"\b[A-Z]{1,5}\s*\d{2,}", "juego_reparacion": r"\b(?:JUNTA|BOMBA|CONJUNTO|DISCO|COMPLET\w*)\b",
+    "abreviatura": r"\b[A-Z]{2,5}\.", "referencia_propia": r"\d",
+}
+
+
+def product_fragments(record):
+    name = record["values"].get("PRODUCTO")
+    if not isinstance(name, str):
+        return {}
+    def spans(matches):
+        return [{"text": m.group(), "start": m.start(), "end": m.end()} for m in matches]
+    observed = {key: spans(re.finditer(pattern, name, re.IGNORECASE)) for key, pattern in PRODUCT_RULES.items()}
+    references = {}
+    for field in CODE_FIELDS:
+        code = record["values"].get(field)
+        if not isinstance(code, str) or not code.strip():
+            continue
+        for match in re.finditer(rf"(?<![\w/\-])(?<!\d[.,]){re.escape(code)}(?![\w/\-]|[.,]\d)", name):
+            references.setdefault(match.span(), []).append(field)
+    observed["referencia_propia"] = [
+        {"text": name[start:end], "start": start, "end": end, "fields": fields}
+        for (start, end), fields in sorted(references.items())
+    ]
+    return {key: values for key, values in observed.items() if values}
+
+
+def product_sample(records, limit, excluded):
+    sampled, seen = [], set(excluded)
+    ranked = sorted(records, key=lambda r: digest_json([CONFIG["seed"], "producto", *identity(r)]))
+    for record in ranked:
+        name = comparison_key(record["values"].get("PRODUCTO"))
+        if name and name not in seen:
+            sampled.append(record)
+            seen.add(name)
+            if len(sampled) == limit:
+                break
+    return sampled
+
+
+def build_product(records, detail_locators):
+    n = len(records)
+    first, phrases = Counter(), {2: Counter(), 3: Counter()}
+    prefixes, hits, negatives = defaultdict(list), defaultdict(list), defaultdict(list)
+    evidence, descriptions, context = {}, [], Counter()
+    development = [r for r in records if identity(r) in detail_locators]
+    for record in records:
+        values = record["values"]
+        raw_name = values.get("PRODUCTO")
+        name = comparison_key(raw_name)
+        terms = name.split() if isinstance(raw_name, str) else []
+        if terms:
+            first[terms[0]] += 1
+            prefixes[terms[0]].append(record)
+        for size, counts in phrases.items():
+            counts.update({" ".join(terms[i:i + size]) for i in range(len(terms) - size + 1)})
+        for field in ("MARCA", "RUBRO", "SUB RUBRO"):
+            value = comparison_key(values.get(field))
+            if value:
+                context[f"{field}_informado"] += 1
+                context[f"{field}_literal_en_nombre"] += bool(
+                    re.search(rf"(?<!\w){re.escape(value)}(?!\w)", name))
+        if not is_missing(values.get("DESCRIPCION")) and values["DESCRIPCION"] != raw_name:
+            descriptions.append(excerpt(record, PRODUCT_FIELDS))
+        signals = product_fragments(record)
+        if signals:
+            evidence[identity(record)] = {**locator(record), "field": "PRODUCTO", "signals": signals}
+        for key, cue in PRODUCT_NEGATIVE_CUES.items():
+            if key in signals:
+                hits[key].append(record)
+            elif isinstance(raw_name, str) and re.search(cue, raw_name, re.IGNORECASE):
+                negatives[key].append(record)
+
+    development_names = {comparison_key(r["values"].get("PRODUCTO")) for r in development}
+    frequent = frequency(first, n)
+    added = []
+    for item in frequent[:10]:
+        group = product_sample(prefixes[item["value"]], 3, development_names)
+        added.extend(group)
+        development_names.update(comparison_key(r["values"].get("PRODUCTO")) for r in group)
+
+    evaluation = []
+    for key in PRODUCT_NEGATIVE_CUES:
+        for detected, pool, limit in ((True, hits[key], 10), (False, negatives[key], 5)):
+            for record in product_sample(pool, limit, development_names):
+                event = evidence.get(identity(record), {})
+                evaluation.append({**excerpt(record, PRODUCT_FIELDS), "rule": key, "detected": detected,
+                                   "fragments": event.get("signals", {}).get(key, [])})
+
+    report = {
+        "records": n, "first_terms": frequent,
+        "phrases": {str(size): frequency(counts, n) for size, counts in phrases.items()},
+        "context": dict(context), "descriptions_different_from_name": descriptions,
+        "rule_coverage": [{"rule": key, "rows": len(hits[key]), "denominator": n} for key in PRODUCT_NEGATIVE_CUES],
+        "fragment_evidence": list(evidence.values()),
+    }
+    selection = {
+        "purpose": "diagnostic_review_not_population_accuracy",
+        "previous_detail_examples": len(development), "added_by_first_term": len(added),
+        "development": [excerpt(r, PRODUCT_FIELDS) for r in development + added],
+        "evaluation": evaluation,
+        "unique_records": len({identity(r) for r in development + added + evaluation}),
+    }
+    return report, selection
+
+
+def load_detail_selection(selection_path, source_sha, records):
+    path = Path(selection_path).resolve(strict=True)
+    result_path = path.with_name("resultados.json")
+    protected = {str(p): inventory.sha256(p) for p in (path, result_path)}
+    selection = json.loads(path.read_text(encoding="utf-8"))
+    result = json.loads(result_path.read_text(encoding="utf-8"))
+    if result.get("source_sha256") != source_sha or result.get("block") != "detalle" or (
+            selection.get("analysis_id") != result.get("analysis_id")):
+        raise ExplorationError("La selección de detalle no corresponde al análisis 2B de esta fuente.")
+    indexed = {identity(record): record["values"] for record in records}
+    locators = set()
+    for example in selection["records"]:
+        loc = identity(example)
+        if loc not in indexed or any(indexed[loc].get(key) != value for key, value in example["values"].items()):
+            raise ExplorationError("Un ejemplo de 2B no coincide con la fuente.")
+        locators.add(loc)
+    if len(locators) != selection["unique_records"]:
+        raise ExplorationError("Los localizadores de la selección 2B no concilian.")
+    return locators, protected
+
+
 def contained_file(base, relative):
     candidate = (base / relative).resolve(strict=True)
     if not candidate.is_relative_to(base.resolve()) or not candidate.is_file():
@@ -558,11 +697,13 @@ def render_map(result, selection):
     return "\n".join(lines)
 
 
-def run(manifest_path, block, revision=None):
-    if block not in ("mapa", "detalle"):
+def run(manifest_path, block, revision=None, detail_selection=None):
+    if block not in ("mapa", "detalle", "producto"):
         raise ExplorationError("Bloque inválido.")
     if block == "detalle" and revision is None:
         raise ExplorationError("La entrega 2B no se ejecuta sin revisión documentada de 2A.")
+    if block == "producto" and detail_selection is None:
+        raise ExplorationError("Indicar la selección diagnóstica anterior de 2B (--seleccion-detalle).")
     manifest, base, records, before = read_source(manifest_path)
     review, review_hash = (review_receipt(revision, base, manifest["sha256"]) if block == "detalle" else (None, None))
     metadata = {"source_id": manifest["source_id"], "source_sha256": manifest["sha256"],
@@ -572,8 +713,14 @@ def run(manifest_path, block, revision=None):
                 "baseline_sha256": inventory.sha256(base / manifest["inventory_path"]),
                 "runtime": {"python": platform.python_version(), "openpyxl": openpyxl.__version__, "unicode": unicodedata.unidata_version},
                 "review_receipt_sha256": review_hash}
+    if block == "producto":
+        locators, detail_hashes = load_detail_selection(detail_selection, manifest["sha256"], records)
+        before.update(detail_hashes)
+        metadata["detail_evidence_sha256"] = {Path(path).name: digest for path, digest in detail_hashes.items()}
+        report, examples = build_product(records, locators)
+    else:
+        report, examples = build_map(records) if block == "mapa" else build_detail(records)
     analysis_id = digest_json(metadata)
-    report, examples = build_map(records) if block == "mapa" else build_detail(records)
     if any(inventory.sha256(Path(path)) != digest for path, digest in before.items()):
         raise ExplorationError("La evidencia de etapa 1 cambió durante la exploración.")
     result = {**metadata, "analysis_id": analysis_id, "report": report}
@@ -605,11 +752,12 @@ def run(manifest_path, block, revision=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True)
-    parser.add_argument("--bloque", choices=("mapa", "detalle"), required=True)
+    parser.add_argument("--bloque", choices=("mapa", "detalle", "producto"), required=True)
     parser.add_argument("--revision", type=Path)
+    parser.add_argument("--seleccion-detalle", type=Path)
     args = parser.parse_args()
     try:
-        directory, result, examples = run(args.manifest, args.bloque, args.revision)
+        directory, result, examples = run(args.manifest, args.bloque, args.revision, args.seleccion_detalle)
     except (ExplorationError, inventory.InventoryError, OSError, ValueError, KeyError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
