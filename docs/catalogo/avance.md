@@ -52,9 +52,9 @@ La inspección de 50 ejemplos registró fragmentos de medidas, dientes, roscas, 
 ## Decisiones y consulta pendiente
 
 - Las claves auxiliares sirven para comparar. La versión original de cada código, incluidos ceros y sufijos, sigue siendo la referencia del análisis.
-- Precio, IVA y la selección de columnas se revisarán al preparar el modelo. Esta entrega se centra en la identidad de los artículos.
+- La etapa 2B se centró en la identidad de los artículos. La selección definitiva de columnas se revisará al preparar la carga.
 - La consulta privada para Orlandini reúne cinco temas con ejemplos localizados: origen del código externo, ceros iniciales, sufijos, nombres genéricos y registros administrativos.
-- La próxima etapa será la propuesta y el piloto del modelo. Las respuestas se incorporarán a los casos que dependen de ellas.
+- Los casos que requieren información del sistema pasan al borrador de consulta del piloto.
 
 ## Ampliación de 2B · `PRODUCTO`
 
@@ -77,4 +77,10 @@ Las señales se superponen y cuentan fragmentos como candidatos. La muestra regi
 
 De las 139 descripciones distintas del nombre, 79 repiten el comienzo de `PRODUCTO` y omiten el fragmento final. En 38, una comparación de codificación reproduce el nombre. **Las otras 22 agregan dimensiones en milímetros ausentes de `PRODUCTO`.** Es evidencia para conservar `DESCRIPCION` como apoyo en el piloto, especialmente donde tenga información propia.
 
-El borrador de consulta para Orlandini ahora distingue las observaciones comprobadas de las preguntas pendientes sobre códigos, dimensiones, conexiones, conteos y modelos. La próxima revisión puede aprovechar esa distinción para decidir qué atributos probar y qué casos necesitan información adicional.
+El borrador de consulta para Orlandini distingue las observaciones comprobadas de las preguntas pendientes sobre códigos, dimensiones, conexiones, conteos y modelos.
+
+## Etapa 3 · Piloto de fichas y búsqueda
+
+Se revisaron 60 filas de F-001 en dos grupos de 30, uno para ajustar las reglas y otro para evaluar la versión fijada. En la evaluación, la búsqueda exacta por código interno acertó en 30 de 30 casos. La ficha objetivo apareció entre los primeros cinco resultados en 18 de 21 consultas por nombre y se conservaron las alternativas esperadas en 8 de 8 consultas genéricas.
+
+El [informe del piloto](piloto.md) documenta el método, el alcance y los tres fallos de búsqueda que siguen abiertos. Las fichas, los casos detallados y el borrador actualizado para Orlandini quedaron en el área privada. El piloto se ejecutó localmente.
