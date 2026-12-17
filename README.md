@@ -2,6 +2,10 @@
 
 Catálogo responsive sin precios, con búsqueda por nombre/familia, categorías y mensajes específicos de WhatsApp. Proyecto independiente de GymNode.
 
+## Preparación del catálogo
+
+La estructura del catálogo se definirá a partir de la exploración de la fuente comercial. La muestra web sigue siendo demostrativa. El proceso, los resultados agregados y las instrucciones de reproducción están en [la documentación del catálogo](docs/catalogo/README.md).
+
 ## Ejecutar
 
 `npm install`, `npm run dev`. Producción estática: `npm run build`. Pruebas sobre la exportación: `node --test tests/site.test.mjs`.

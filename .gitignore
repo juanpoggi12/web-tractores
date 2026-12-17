@@ -41,3 +41,7 @@ next-env.d.ts
 /.impeccable/mocks/
 /.impeccable/review/
 *.tsbuildinfo
+
+# Local catalog source files and analysis outputs
+/data/catalogo/
+__pycache__/

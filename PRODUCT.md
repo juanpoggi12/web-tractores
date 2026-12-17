@@ -15,6 +15,9 @@ Inferencia de trabajo: propietarios de tractores, mecánicos y comercios de repu
 Sitio de cuatro páginas: Inicio, Nosotros, Catálogo y Contacto. El Catálogo funciona como buscador por nombre, código, marca o modelo, con acceso alternativo por ocho categorías, filtros, ficha detallada y consulta específica por producto. El usuario solicitó conservar colores y tipografías del diseño premium aprobado. No modificar el proyecto GymNode vecino. Stock, códigos, medidas y compatibilidades exactas no fueron provistos: cualquier muestra debe declararse como tal.
 
 ## Brand Commitments
+
+La selección de marcas y productos de la muestra es provisional. El catálogo final se definirá a partir de la exploración documentada de las fuentes. El equipo registra resultados, hipótesis y decisiones en [la documentación del catálogo](docs/catalogo/README.md).
+
 Nombre Orlandini. Inspiración funcional de carlosandretich.com/productos; no copiar composición, colores, tipografías ni contenido. Priorizar las skills frontend-design de Anthropic e Impeccable de Paul Bakaus.
 
 Actualización explícita del usuario: sustituir Inicio por el formato de portada institucional de carlosandretich.com, sin mezclar allí todas las páginas. Conservar identidad propia y contenido de Orlandini; el buscador, filtros y fichas viven en Catálogo. La nueva indicación autoriza adaptar el formato inicial de referencia, no sus activos o afirmaciones comerciales.
