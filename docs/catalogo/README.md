@@ -5,4 +5,4 @@ La primera fuente, **F-001**, corresponde a una exportación del sistema de stoc
 - [Avance y resultados agregados](avance.md)
 - [Reproducción y validación](reproducir.md)
 
-El inventario de la etapa 1 y el mapa general de la entrega 2A están completos. La revisión de 2A precede a la entrega 2B. Las categorías, los atributos y las reglas de identidad se definirán después de la exploración. La segunda entrega de datos tendrá su propia identificación.
+El inventario, el mapa general y la exploración de identidad de F-001 están completos. La consulta a Orlandini reúne las dudas que quedaron abiertas en la entrega 2B. El diseño de categorías, atributos y reglas de identidad corresponde al próximo piloto. La segunda entrega de datos tendrá su propia identificación.

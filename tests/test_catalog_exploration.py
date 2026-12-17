@@ -95,6 +95,29 @@ class ExplorationRulesTests(unittest.TestCase):
         with self.assertRaisesRegex(exploration.ExplorationError, "revisión"):
             exploration.run(Path("does-not-exist.json"), "detalle")
 
+    def test_detail_keeps_crosses_and_suffixes_as_evidence(self):
+        records = [
+            record(2, **{"CODIGO": "21", "CODIGO EXTERNO": "21", "PRODUCTO": "VARILLA"}),
+            record(3, **{"CODIGO": "00021", "CODIGO EXTERNO": "21", "PRODUCTO": "EXTREMO"}),
+            record(4, **{"CODIGO": "21(P)", "CODIGO EXTERNO": "otro", "PRODUCTO": "VARILLA"}),
+            record(5, **{"CODIGO": "22", "CODIGO EXTERNO": "22"}),
+            record(6, **{"CODIGO": "AB-2", "CODIGO EXTERNO": "AB-2"}),
+            record(7, **{"CODIGO": "23", "CODIGO EXTERNO": " ab-2 "}),
+        ]
+        snapshot = deepcopy(records)
+        report, examples = exploration.build_detail(records)
+        groups = {g["key"]: g for g in report["reference_groups"]}
+        self.assertNotIn("22", groups)
+        self.assertEqual(groups["21"]["signals"]["exact_cross_row_pairs"], 1)
+        self.assertEqual(groups["AB-2"]["signals"]["exact_cross_row_pairs"], 0)
+        self.assertEqual(groups["AB-2"]["signals"]["auxiliary_only_cross_row_pairs"], 1)
+        self.assertEqual({r["values"]["CODIGO"] for r in groups["21"]["records"]}, {"21", "00021"})
+        self.assertEqual([r["values"]["CODIGO"] for r in report["suffix_groups"][0]["records"]], ["21", "21(P)"])
+        self.assertEqual(report["code_comparison"]["totals"]["leading_zero_only"], 1)
+        self.assertEqual(records, snapshot)
+        self.assertTrue(all("PROVEEDOR" not in r["values"] for r in examples["records"]))
+        self.assertTrue(all(reason["kind"] == "pattern" for r in examples["records"] for reason in r["selection_reasons"]))
+
     def test_tampered_or_wrong_source_review_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)

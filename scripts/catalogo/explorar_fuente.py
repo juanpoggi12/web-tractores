@@ -25,6 +25,9 @@ _spec.loader.exec_module(inventory)
 SEGMENTS = ("PROVEEDOR", "MARCA", "RUBRO")
 MISSING_FIELDS = ("MARCA", "RUBRO", "DESCRIPCION", "PROVEEDOR", "CODIGO EXTERNO")
 EXCERPT_FIELDS = ("CODIGO", "PRODUCTO", "MARCA", "RUBRO", "PROVEEDOR", "CODIGO EXTERNO", "DESCRIPCION")
+DETAIL_FIELDS = ("CODIGO", "CODIGO EXTERNO", "PRODUCTO", "DESCRIPCION", "MARCA")
+CODE_FIELDS = ("CODIGO", "CODIGO EXTERNO")
+VARIANT_SUFFIX = re.compile(r"(?:\((?:P|B)\)|/[RE])$")
 CONFIG = {"schema_version": 1, "seed": "orlandini-etapa02-20261215", "examples_per_segment": 2,
           "examples_per_pattern": 5, "comparison_key": "NFKC-uppercase-trim-collapse-spaces",
           "description_relation_order": ["missing", "whitespace_only", "same_raw", "same_key", "contains_name", "different_text"]}
@@ -75,8 +78,8 @@ def identity(record):
     return record["source_id"], record["sheet"], record["row"]
 
 
-def excerpt(record):
-    return {**locator(record), "values": {k: record["values"].get(k) for k in EXCERPT_FIELDS}}
+def excerpt(record, fields=EXCERPT_FIELDS):
+    return {**locator(record), "values": {k: record["values"].get(k) for k in fields}}
 
 
 def description_relation(values):
@@ -209,16 +212,16 @@ def map_patterns(records):
     return dict(sorted(patterns.items()))
 
 
-def select_examples(records, patterns, seed=CONFIG["seed"]):
+def select_examples(records, patterns, seed=CONFIG["seed"], *, segments=SEGMENTS, fields=EXCERPT_FIELDS):
     selected = {}
     def rank(record):
         return hashlib.sha256(canonical([seed, *identity(record)]).encode("utf-8")).hexdigest()
     def choose(group, count, reason):
         for record in sorted(group, key=lambda r: (rank(r), identity(r)))[:count]:
             key = identity(record)
-            entry = selected.setdefault(key, {**excerpt(record), "selection_reasons": []})
+            entry = selected.setdefault(key, {**excerpt(record, fields), "selection_reasons": []})
             entry["selection_reasons"].append(reason)
-    for field in SEGMENTS:
+    for field in segments:
         for key, group in sorted(segment_groups(records, field).items()):
             choose(group, CONFIG["examples_per_segment"], {"kind": "segment", "field": field, **bucket_label(key)})
     for pattern, group in sorted(patterns.items()):
@@ -288,10 +291,13 @@ def validate_map(report):
 def detail_patterns(records):
     # Señales textuales solamente: ninguna captura se convierte en un atributo.
     rules = {
-        "explicit_measure_unit": r"(?i)\d\s*(?:MM|CM|PULG|BAR|PSI|AH|VOLT)\b",
+        "explicit_measure_unit": r'(?i)\d+(?:[.,/]\d+)?\s*(?:(?:MM|CM|PULG|BAR|PSI|AH|VOLT(?:S)?)\b|["″])',
         "teeth_notation": r"(?i)\bZ\s*[=:\-]?\s*\d+",
         "orientation_word": r"(?i)\b(?:DER\.?|DERECH\w*|IZQ\.?|IZQUIERD\w*)\b",
-        "set_or_repair_word": r"(?i)\b(?:JGO|JUEGO|KIT|REPARACION|REP\.)\b",
+        "set_or_repair_word": r"(?i)\b(?:(?:JGO|JUEGO|KIT|REPARACI[ÓO]N)\b|REP\.)",
+        "thread_notation": r"(?i)\b(?:ROSCA|UNF|UNC|NPT|BSP|ORFS)\b",
+        "explicit_model_label": r"(?i)\b(?:MOD(?:ELO)?\.?)\s+[A-Z0-9][A-Z0-9/-]*",
+        "abbreviation": r"(?i)\b(?:BBA|JGO|ENG|CALC|EMB|REP|DER|IZQ)\.",
         "administrative_word": r"(?i)\b(?:LISTA|FLETE|SERVICIO|DESCUENTO)\b",
         "slash_in_description_or_name": r"/",
         "parentheses_in_description_or_name": r"[()]",
@@ -314,28 +320,116 @@ def detail_patterns(records):
     return rules, {key: list({identity(r): r for r in group}.values()) for key, group in hits.items()}, evidence
 
 
-def code_collisions(records, field, normalized=False):
-    groups = defaultdict(list)
+def code_relation(internal, external):
+    if is_missing(external):
+        return "external_missing"
+    if is_missing(internal):
+        return "internal_missing"
+    if bucket(internal) == bucket(external):
+        return "exact"
+    if comparison_key(external) and comparison_key(internal) == comparison_key(external):
+        return "auxiliary_only"
+    if (isinstance(internal, str) and isinstance(external, str)
+            and re.fullmatch(r"[0-9]+", internal) and re.fullmatch(r"[0-9]+", external)
+            and internal.lstrip("0") == external.lstrip("0")):
+        return "leading_zero_only"
+    return "different"
+
+
+def compare_codes(records):
+    totals = Counter()
+    providers = defaultdict(Counter)
+    discrepancies = []
     for record in records:
-        value = record["values"].get(field)
-        if not is_missing(value):
-            key = comparison_key(value) if normalized else canonical([type(value).__name__, value])
-            groups[key].append(record)
-    return [{"key": key, "records": [excerpt(r) for r in group]}
-            for key, group in sorted(groups.items()) if len(group) > 1]
+        values = record["values"]
+        internal, external = (values.get(field) for field in CODE_FIELDS)
+        relation = code_relation(internal, external)
+        totals[relation] += 1
+        provider = providers[bucket(values.get("PROVEEDOR"))]
+        provider[relation] += 1
+        provider["rows"] += 1
+        if isinstance(internal, str):
+            provider["digits_only"] += bool(re.fullmatch(r"[0-9]+", internal))
+            provider["slash"] += "/" in internal
+            provider["hyphen"] += "-" in internal
+        if relation not in ("exact", "external_missing"):
+            discrepancies.append({**excerpt(record, DETAIL_FIELDS), "relationship": relation,
+                                  "provider_recorded": not is_missing(values.get("PROVEEDOR"))})
+    return {"totals": dict(totals), "rows": len(records),
+            "external_informed": len(records) - totals["external_missing"],
+            "by_provider": [{**bucket_label(key), "counts": dict(counts)}
+                            for key, counts in sorted(providers.items())],
+            "discrepancies": discrepancies}
+
+
+def reference_groups(records):
+    """Agrupa señales por referencia y mantiene separadas las filas originales."""
+    index = defaultdict(lambda: defaultdict(set))
+    record_index = {identity(record): record for record in records}
+    for loc, record in record_index.items():
+        for field in CODE_FIELDS:
+            value = record["values"].get(field)
+            key = comparison_key(value)
+            if key:
+                index[key][(field, bucket(value))].add(loc)
+
+    groups = []
+    for key, raw_references in sorted(index.items()):
+        internal, external = (set().union(*(rows for (observed, _), rows in raw_references.items()
+                                            if observed == field)) for field in CODE_FIELDS)
+        members = internal | external
+        if len(members) < 2:
+            continue
+        raw_internal = {value: rows for (field, value), rows in raw_references.items() if field == CODE_FIELDS[0]}
+        raw_external = {value: rows for (field, value), rows in raw_references.items() if field == CODE_FIELDS[1]}
+        exact_cross = sum(len(rows) * len(raw_external[value]) - len(rows & raw_external[value])
+                          for value, rows in raw_internal.items() if value in raw_external)
+        cross = len(internal) * len(external) - len(internal & external)
+        signals = {"exact_internal": any(len(rows) > 1 for rows in raw_internal.values()),
+                   "exact_external": any(len(rows) > 1 for rows in raw_external.values()),
+                   "auxiliary_internal": len(raw_internal) > 1 and len(internal) > 1,
+                   "auxiliary_external": len(raw_external) > 1 and len(external) > 1,
+                   "exact_cross_row_pairs": exact_cross, "auxiliary_only_cross_row_pairs": cross - exact_cross}
+        groups.append({"key": key, "signals": signals,
+                       "records": [excerpt(record_index[loc], DETAIL_FIELDS) for loc in sorted(members)]})
+    return groups
+
+
+def suffix_groups(records):
+    bases = defaultdict(list)
+    for record in records:
+        code = record["values"].get("CODIGO")
+        key = comparison_key(code) if isinstance(code, str) else ""
+        if not key:
+            continue
+        match = VARIANT_SUFFIX.search(key)
+        base = key[:match.start()].rstrip() if match else key
+        if base:
+            bases[base].append((record, key, match.group() if match else None))
+    return [{"key": base, "records": [{**excerpt(record, DETAIL_FIELDS), "observed_suffix": suffix}
+                                      for record, _, suffix in group]}
+            for base, group in sorted(bases.items())
+            if len({key for _, key, _ in group}) > 1 and any(suffix for _, _, suffix in group)]
 
 
 def build_detail(records):
     rules, patterns, evidence = detail_patterns(records)
-    codes_differ = [excerpt(r) for r in records
-                    if not is_missing(r["values"].get("CODIGO EXTERNO"))
-                    and r["values"].get("CODIGO") != r["values"].get("CODIGO EXTERNO")]
-    return {"records": len(records), "rules": rules, "textual_signals_not_validated_attributes": True,
-            "pattern_counts": [{"pattern": key, "count": len(group), "denominator": len(records)} for key, group in patterns.items()],
-            "pattern_evidence": evidence, "internal_external_differences": codes_differ,
-            "code_collisions": {field: {"exact": code_collisions(records, field),
-                                        "comparison_key": code_collisions(records, field, True)}
-                                for field in ("CODIGO", "CODIGO EXTERNO")}}, select_examples(records, patterns)
+    references = reference_groups(records)
+    suffixes = suffix_groups(records)
+    names = name_groups(records, normalized=True)
+    code_rows = {identity(r) for group in references + suffixes for r in group["records"]}
+    name_rows = {identity(r) for group in names["items"] for r in group["records"]}
+    name_only = name_rows - code_rows
+    patterns["repeated_name_without_code_signal"] = [r for r in records if identity(r) in name_only]
+    report = {
+        "records": len(records), "rules": rules, "textual_signals_not_validated_attributes": True,
+        "pattern_counts": [{"pattern": key, "count": len(group), "denominator": len(records)} for key, group in patterns.items()],
+        "pattern_evidence": evidence, "code_comparison": compare_codes(records),
+        "reference_groups": references, "suffix_groups": suffixes, "repeated_names": names,
+        "candidate_rows": {"code_signals": len(code_rows), "name_only": len(name_only),
+                           "overlap": len(name_rows & code_rows), "total_unique": len(code_rows | name_rows)},
+    }
+    return report, select_examples(records, patterns, segments=(), fields=DETAIL_FIELDS)
 
 
 def contained_file(base, relative):
